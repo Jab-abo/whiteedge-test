@@ -51,32 +51,39 @@ body{margin:0;background:var(--ink);color:var(--snow);font:400 17px/1.5 var(--f)
 </main>
 <script>
 (() => {
-  // Filled in by tools/share.mjs: every file the game needs, with its size.
-  const FILES = [["game.js",12726435],["pictures/day.webp",105632],["pictures/drift.webp",493242],["pictures/dune.webp",127186],["pictures/evening.webp",50328],["pictures/folds.webp",61776],["pictures/gear.webp",576116],["pictures/moss.webp",148364],["pictures/rock.webp",758258],["pictures/snow.webp",361278],["pictures/stone.webp",104428],["pictures/wood.webp",397834]], ALL = FILES.reduce((n, f) => n + f[1], 0), STILL = 20000;
-  const $ = (id) => document.getElementById(id), play = $('play'), say = $('say'), fill = $('fill'), MB = (n) => Math.round(n / 1048576), got = new Map(); let code = null, busy = false;
-  // One file, given up on if nothing arrives for 20 seconds.
-  const get = async (name, tick) => {
+  // Filled in by tools/share.mjs: every file the game needs, its size and the start of its SHA-256.
+  const FILES = [["game.js",12726435,"92d21f5d714573d0"],["pictures/day.webp",105632,"e568b1faaa4399c1"],["pictures/drift.webp",493242,"99a1f1134037a5cf"],["pictures/dune.webp",127186,"5925a7aaece45270"],["pictures/evening.webp",50328,"a47f4009c1c55131"],["pictures/folds.webp",61776,"142f98b6c11a7b95"],["pictures/gear.webp",576116,"4093edaae24d8350"],["pictures/moss.webp",148364,"f8029ba184beeb6b"],["pictures/rock.webp",758258,"cacb31365b84d3b6"],["pictures/snow.webp",361278,"1dbd5fa079f9d161"],["pictures/stone.webp",104428,"5ace163036bc7bbd"],["pictures/wood.webp",397834,"3815c2a4825da640"]], ALL = FILES.reduce((n, f) => n + f[1], 0), STILL = 20000, CANNOT = '#cannot-start';
+  const $ = (id) => document.getElementById(id), play = $('play'), say = $('say'), fill = $('fill'), MB = (n) => Math.round(n / 1048576);
+  const failed = location.hash === CANNOT; if (failed) history.replaceState(null, '', location.pathname); let code = null;
+  // One file, given up on if nothing arrives for 20 seconds. Its address changes with its content, so an old copy is never mixed with a new page.
+  const get = async ([name, size, sha], cache, tick) => {
     const stop = new AbortController(); let t, n = 0; const still = () => { clearTimeout(t); t = setTimeout(() => stop.abort(), STILL); }; still();
-    try { const r = await fetch(name, { signal: stop.signal }); if (!r.ok) throw new Error(name + ' ' + r.status); const rd = r.body.getReader(), bits = []; for (;;) { const { done, value } = await rd.read(); if (done) break; still(); bits.push(value); tick((n += value.length)); } return new Blob(bits); } finally { clearTimeout(t); }
-  };
-  // The pictures are fetched here too, so the game finds them already in the browser and never waits on the network.
-  const load = async () => {
-    if (busy) return; busy = true; play.disabled = true; play.textContent = 'Loading';
     try {
-      for (const [name] of FILES) { if (got.has(name)) continue; const before = [...got.values()].reduce((a, b) => a + b, 0), b = await get(name, (n) => { fill.style.width = Math.min(99, ((before + n) / ALL) * 100) + '%'; say.textContent = `Getting the game: ${MB(before + n)} of ${MB(ALL)} MB`; });
-        if (name === 'game.js') { const s = await b.text(); if (!/window\.game=new [\w$]+;?\}\)\(\);\s*$/.test(s.slice(-80))) throw new Error('cut short'); code = s; } got.set(name, b.size); }
-      fill.style.width = '100%'; play.textContent = 'Play'; say.textContent = 'Ready. Turn your sound on.';
-    } catch (e) { console.warn(e); play.textContent = 'Try again'; say.textContent = 'The game did not all arrive. Check your connection, then try again.'; }
-    busy = false; play.disabled = false; play.focus({ preventScroll: true });
+      const r = await fetch(name + '?v=' + sha, { signal: stop.signal, cache }); if (!r.ok) throw new Error(name + ' ' + r.status); const rd = r.body.getReader(), bits = []; for (;;) { const { done, value } = await rd.read(); if (done) break; still(); bits.push(value); tick((n += value.length)); } clearTimeout(t);
+      const b = new Blob(bits), sum = [...new Uint8Array(await crypto.subtle.digest('SHA-256', await b.arrayBuffer()))].map((v) => v.toString(16).padStart(2, '0')).join(''); if (b.size !== size || !sum.startsWith(sha)) throw new Error(name + ' is not whole'); return b;
+    } finally { clearTimeout(t); }
   };
-  const start = () => {
-    const cover = $('cover'), look = $('cover-style'), s = document.createElement('script'); play.disabled = true; cover.remove(); look.remove(); s.textContent = code; document.body.append(s); window.focus();
-    if (!window.game) { document.body.replaceChildren(cover); document.head.append(look); play.disabled = false; play.textContent = 'Try again'; say.textContent = 'This browser could not start the game. Try Chrome or Edge on a computer.'; return; }
+  const load = async () => {
+    try {
+      let before = 0, game; const pictures = [];
+      for (const f of FILES) {
+        const tick = (n) => { fill.style.width = Math.min(99, ((before + n) / ALL) * 100) + '%'; if (!failed) say.textContent = `Getting the game: ${MB(before + n)} of ${MB(ALL)} MB`; };
+        const b = await get(f, 'default', tick).catch((e) => { if (!/not whole/.test(e.message)) throw e; return get(f, 'reload', tick); }); before += f[1]; if (f[0] === 'game.js') game = await b.text(); else pictures.push([f[0], b]);
+      }
+      // The game is handed the pictures themselves, so it never goes back to the network for them.
+      for (const [name, b] of pictures) game = game.replaceAll('./' + name, URL.createObjectURL(new Blob([b], { type: 'image/webp' }))); code = game;
+      fill.style.width = '100%'; play.textContent = failed ? 'Try again' : 'Play'; say.textContent = failed ? 'This browser could not start the game. Try Chrome or Edge on a computer.' : 'Ready. Turn your sound on.';
+    } catch (e) { console.warn(e); play.textContent = 'Try again'; say.textContent = 'The game did not all arrive. Check your connection, then try again.'; }
+    play.disabled = false; play.focus({ preventScroll: true });
+  };
+  play.onclick = () => {
+    play.disabled = true; if (!code) return location.reload();
+    const s = document.createElement('script'); $('cover').remove(); $('cover-style').remove(); s.textContent = code; code = null; document.body.append(s); window.focus();
+    if (!window.game) { location.hash = CANNOT; location.reload(); return; } // a clean page again, with the reason on it
     // Still inside the click, so the browser lets the sound start. If it holds it back anyway, the next click or key lets it go.
     const go = () => { const S = window.game.sound; S.start(); if (S.x && S.x.state !== 'running') S.x.resume().catch(() => {}); }; go(); for (const k of ['pointerup', 'keydown']) addEventListener(k, go);
   };
-  play.onclick = () => (code && FILES.every(([f]) => got.has(f)) ? start() : load());
-  addEventListener('gamepadconnected', () => { if ($('cover') && !busy && code) say.textContent = 'Controller found. Now click Play, or press Enter.'; });
+  addEventListener('gamepadconnected', () => { if (code && !failed) say.textContent = 'Controller found. Now click Play, or press Enter.'; });
   load();
 })();
 </script>
