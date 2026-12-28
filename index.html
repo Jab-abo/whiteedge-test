@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="robots" content="noindex">
+<meta name="generator" content="whiteedge tools/share.mjs">
 <title>WhiteEdge</title>
 <link rel="icon" href="data:,">
 <style id="cover-style">
@@ -63,6 +64,7 @@ body{margin:0;background:var(--ink);color:var(--snow);font:400 17px/1.5 var(--f)
       const b = new Blob(bits), sum = [...new Uint8Array(await crypto.subtle.digest('SHA-256', await b.arrayBuffer()))].map((v) => v.toString(16).padStart(2, '0')).join(''); if (b.size !== size || !sum.startsWith(sha)) throw new Error(name + ' is not whole'); return b;
     } finally { clearTimeout(t); }
   };
+  const WHY = 'This browser could not start the game. Try Chrome or Edge on a computer.'; if (failed) say.textContent = WHY;
   const load = async () => {
     try {
       let before = 0, game; const pictures = [];
@@ -72,14 +74,16 @@ body{margin:0;background:var(--ink);color:var(--snow);font:400 17px/1.5 var(--f)
       }
       // The game is handed the pictures themselves, so it never goes back to the network for them.
       for (const [name, b] of pictures) game = game.replaceAll('./' + name, URL.createObjectURL(new Blob([b], { type: 'image/webp' }))); code = game;
-      fill.style.width = '100%'; play.textContent = failed ? 'Try again' : 'Play'; say.textContent = failed ? 'This browser could not start the game. Try Chrome or Edge on a computer.' : 'Ready. Turn your sound on.';
+      fill.style.width = '100%'; play.textContent = failed ? 'Try again' : 'Play'; say.textContent = failed ? WHY : 'Ready. Turn your sound on.';
     } catch (e) { console.warn(e); play.textContent = 'Try again'; say.textContent = 'The game did not all arrive. Check your connection, then try again.'; }
     play.disabled = false; play.focus({ preventScroll: true });
   };
   play.onclick = () => {
     play.disabled = true; if (!code) return location.reload();
+    const cannot = () => { location.hash = CANNOT; location.reload(); }; // a clean page again, with the reason on it
     const s = document.createElement('script'); $('cover').remove(); $('cover-style').remove(); s.textContent = code; code = null; document.body.append(s); window.focus();
-    if (!window.game) { location.hash = CANNOT; location.reload(); return; } // a clean page again, with the reason on it
+    if (!window.game) return cannot();
+    addEventListener('unhandledrejection', () => { if (window.game.state === 'load') cannot(); }); // it broke while making the mountain
     // Still inside the click, so the browser lets the sound start. If it holds it back anyway, the next click or key lets it go.
     const go = () => { const S = window.game.sound; S.start(); if (S.x && S.x.state !== 'running') S.x.resume().catch(() => {}); }; go(); for (const k of ['pointerup', 'keydown']) addEventListener(k, go);
   };
