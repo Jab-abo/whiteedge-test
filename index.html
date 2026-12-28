@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex">
+<title>WhiteEdge</title>
+<style>:root{padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}body{margin:0;font:14px system-ui}img{max-width:100%}[hidden]{display:none!important}</style>
+<style id="cover-style">
+/* Layout: one screen in the game's own look; the mountain across the top, the Play button straight under it, what to know below. Single dark look, as in the game. */
+:root{--ink:#0d1722;--ink2:#1a2836;--snow:#f3f6f9;--mute:#9fb0bf;--hot:#ff5a1f;--line:#2c3e50;--f:Bahnschrift,"DIN Alternate","Avenir Next Condensed","Barlow Semi Condensed","Segoe UI",sans-serif;color-scheme:dark}
+body{background:var(--ink);color:var(--snow);font:400 17px/1.5 var(--f)}
+#cover{max-width:1000px;margin-inline:auto;padding-block:0 40px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));display:grid;gap:28px}
+#cover *{box-sizing:border-box;margin:0}
+#cover .peak{margin-inline:calc(-1*max(16px,env(safe-area-inset-left,0px))) calc(-1*max(16px,env(safe-area-inset-right,0px)));position:relative}
+#cover .peak img{display:block;width:100%;height:clamp(170px,26vw,270px);object-fit:cover;object-position:50% 60%}
+#cover h1{font-size:clamp(44px,9vw,84px);line-height:.95;font-weight:700;letter-spacing:-.01em;text-wrap:balance}
+#cover .go{display:grid;gap:14px;justify-items:start}
+#cover .lead{max-width:58ch;font-size:19px}
+#cover button{font:700 24px/1 var(--f);color:#1a0a02;background:var(--hot);border:0;padding:18px 44px;clip-path:polygon(12px 0,100% 0,calc(100% - 12px) 100%,0 100%);cursor:pointer}
+#cover button:disabled{background:var(--ink2);color:var(--mute);cursor:default}
+#cover button:focus-visible{outline:3px solid var(--snow);outline-offset:-6px}
+#cover .bar{width:min(100%,360px);height:4px;background:var(--ink2)}
+#cover .bar i{display:block;height:100%;width:0;background:var(--hot)}
+#cover .say{color:var(--mute);font-variant-numeric:tabular-nums;min-height:1.5em}
+#cover .know{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,270px),1fr));gap:24px 40px;border-top:1px solid var(--line);padding-top:24px}
+#cover .know>div{min-width:0}
+#cover h2{font-size:20px;font-weight:600;margin-bottom:6px}
+#cover p{max-width:65ch}
+#cover dl{display:grid;grid-template-columns:auto 1fr;gap:4px 16px}
+#cover dt{color:var(--mute)}#cover dd{margin:0}
+#cover small{color:var(--mute);font-size:14px;line-height:1.5;max-width:75ch}
+</style>
+</head>
+<body>
+<main id="cover">
+  <div class="peak"><img src="peak.webp" alt="A rider in an orange jacket on wind-packed snow, with white ranges behind"></div>
+  <div class="go">
+    <h1>WhiteEdge</h1>
+    <p class="lead">A snowboarding game, still being built. Ride any line on the mountain, jump, spin, race, or fall off it.</p>
+    <button id="play" disabled>Loading</button>
+    <div class="bar" aria-hidden="true"><i id="fill"></i></div>
+    <p class="say" id="say" role="status">Getting the game, about 16 MB</p>
+  </div>
+  <div class="know">
+    <div><h2>Before you start</h2><p>Use a computer with Chrome or Edge if you can. Connect a PS5 controller first, then press any button on it. A keyboard works too. A phone runs it, but slowly. A short lesson shows you the moves as you ride.</p></div>
+    <div><h2>The basics on a PS5 controller</h2><dl><dt>Left stick</dt><dd>Steer and lean</dd><dt>Right stick</dt><dd>Down to crouch, let go to jump, then spin and flip</dd><dt>□ △ ○ ✕</dt><dd>Grab the board in the air</dd><dt>L2</dt><dd>Brake</dd><dt>Options</dt><dd>Map, events, gear, settings</dd></dl></div>
+    <div><h2>What to try</h2><p>Ride a full run and hit a few jumps. Notice how turning, landing and falling feel. Then open Settings, Falls, and switch on Yard Sale to see what you broke. Your progress is kept in this browser only.</p></div>
+  </div>
+  <small>Uses three.js (MIT licence). Scanned surfaces and skies by ambientCG (CC0). Some movement by Mesh2Motion (CC0). Craigieburn ground contains data from Toitū Te Whenua LINZ, Aerial Surveys, Environment Canterbury and Geographx, CC BY 4.0, adapted.</small>
+</main>
+<script>
+(() => {
+  const $ = (id) => document.getElementById(id), play = $('play'), say = $('say'), fill = $('fill'), MB = (n) => (n / 1048576).toFixed(1); let code = null, src = false;
+  const ready = () => { fill.style.width = '100%'; play.disabled = false; play.textContent = 'Play'; say.textContent = 'Ready. Turn your sound on.'; play.focus({ preventScroll: true }); };
+  // Bytes as they come in. If that is refused, the browser fetches the game its own way when Play is pressed.
+  (async () => {
+    try {
+      const r = await fetch('game.js'); if (!r.ok || !r.body) throw new Error('no body'); const all = 12.72e6, rd = r.body.getReader(), bits = []; let n = 0;
+      for (;;) { const { done, value } = await rd.read(); if (done) break; bits.push(value); n += value.length; fill.style.width = Math.min(97, (n / all) * 100) + '%'; say.textContent = `Getting the game: ${MB(n)} MB so far`; }
+      code = await new Blob(bits).text(); if (code.length < 1e6) throw new Error('short');
+    } catch { code = null; src = true; } ready();
+  })();
+  play.onclick = () => {
+    play.disabled = true; play.textContent = 'Starting'; const s = document.createElement('script');
+    const clear = () => { $('cover').remove(); $('cover-style').remove(); };
+    if (src) { say.textContent = 'Getting the game'; s.onload = clear; s.onerror = () => { play.disabled = false; play.textContent = 'Try again'; say.textContent = 'The game did not arrive. Check your connection, then try again.'; }; s.src = 'game.js'; document.body.append(s); return; }
+    clear(); s.textContent = code; code = null; document.body.append(s); window.focus();
+  };
+})();
+</script>
+</body>
+</html>
