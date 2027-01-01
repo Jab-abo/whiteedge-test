@@ -1,6 +1,6 @@
 // Scope is the friends subdirectory only. Leave other Pages games and caches alone.
 const home = self.registration.scope;
-const cacheName = 'whiteedge-friends-e0e9dbf885e64ff5';
+const cacheName = 'whiteedge-friends-f48ad06735fd2e72';
 self.addEventListener('install', event => {
   event.waitUntil((async () => {
     const response = await fetch(home, {cache:'no-cache'});
@@ -20,10 +20,24 @@ self.addEventListener('fetch', event => {
   const url = new URL(event.request.url);
   if (event.request.mode !== 'navigate' || ![home,home+'index.html'].includes(url.origin+url.pathname)) return;
   event.respondWith((async () => {
+    const saved = await caches.match(home,{cacheName});
+    // A tiny version check avoids downloading the whole game on each visit.
+    // Prefer the saved edition if connectivity is poor, including offline starts.
+    if (saved && event.request.cache !== 'reload') {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 850);
+      try {
+        const version = await fetch(new URL('offline.js', home), {
+          cache:'no-cache', signal:controller.signal
+        });
+        if (version.ok && (await version.text()).includes(cacheName)) return saved;
+      } catch { return saved; }
+      finally { clearTimeout(timer); }
+    }
     try {
       const live = await fetch(event.request);
-      if (live.ok) return live;
+      if (live.ok || !saved) return live;
     } catch {}
-    return (await caches.match(home,{cacheName})) || Response.error();
+    return saved || Response.error();
   })());
 });
