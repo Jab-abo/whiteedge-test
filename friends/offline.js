@@ -1,6 +1,6 @@
 // Scope is the friends subdirectory only. Leave other Pages games and caches alone.
 const home = self.registration.scope;
-const cacheName = 'whiteedge-friends-d703e68f59d6658d';
+const cacheName = 'whiteedge-friends-471b88090efe4de4';
 self.addEventListener('install', event => {
   event.waitUntil((async () => {
     const response = await fetch(home, {cache:'no-cache'});
